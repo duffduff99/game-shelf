@@ -6,12 +6,13 @@
 <link rel="stylesheet" href="style.css"><script src="qrcode.js" defer></script><script type="module" src="app.js"></script></head>
 <body>
 <main id="home">
-  <header><section id="info" aria-live="polite"><h1 id="title"></h1><p id="desc"></p><ul id="facts"></ul></section><time id="clock"></time></header>
+  <header><section id="info" aria-live="polite"><h1 id="title"></h1><p id="desc"></p><ul id="facts"></ul></section><time id="clock"></time><button id="lock" hidden></button></header>
   <div id="shelf" role="list"></div>
   <p id="empty" hidden>The shelf is empty. Turn on the admin page (ADMIN_ENABLED) and add your first game from a computer.</p>
   <footer id="hints"></footer>
 </main>
 <div id="stage" hidden><iframe id="game" title="Game" allow="gamepad *; fullscreen *; autoplay *; screen-wake-lock *"></iframe><p id="loading">Starting…</p><button id="tab" aria-label="Open shelf menu">☰</button><p id="toast" role="status"></p></div>
 <dialog id="pause"><h2 id="ptitle"></h2><button data-do="resume">Keep playing</button><button data-do="join" id="pjoin">Join by phone</button><button data-do="restart">Restart game</button><button data-do="quit">Back to the shelf</button></dialog>
-<dialog id="join"><div id="qr"></div><div><h2>Join by phone</h2><p id="how"></p><p id="addr"></p><p class="dim">Phones must be on the home Wi-Fi.</p><button data-do="close">Done</button></div></dialog>
+<dialog id="pin"><h2>Grown-ups only</h2><p id="dots" role="status"></p><div id="pad"></div><p class="dim" id="perr" role="alert"></p></dialog>
+<dialog id="join"><div id="qr"></div><div><h2>Join by phone</h2><p id="how"></p><p id="addr"></p><p class="dim">Phones must be on the home Wi-Fi.</p><p class="dim" id="soon">This is a grown-ups' game. The code works for 10 minutes and opens only this game.</p><button data-do="close">Done</button></div></dialog>
 </body></html>

@@ -6,10 +6,10 @@ import path from 'node:path';
 const TYPES = { html: 'text/html; charset=utf-8', htm: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', mjs: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', json: 'application/json', webmanifest: 'application/manifest+json', svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', ico: 'image/x-icon', mp3: 'audio/mpeg', ogg: 'audio/ogg', wav: 'audio/wav', m4a: 'audio/mp4', mp4: 'video/mp4', webm: 'video/webm', wasm: 'application/wasm', woff: 'font/woff', woff2: 'font/woff2', ttf: 'font/ttf', txt: 'text/plain; charset=utf-8', glb: 'model/gltf-binary' };
 
 export function json(res, status, body) { res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(body)); }
-export function page(res, status, title, text) {
+export function page(res, status, title, text, home = false) {
   const e = s => String(s).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
   res.writeHead(status, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
-  res.end(`<!doctype html><meta name="viewport" content="width=device-width"><title>${e(title)}</title><body style="background:#13201f;color:#f4ecd9;font:20px/1.5 system-ui;display:grid;place-content:center;min-height:90vh;padding:20px;text-align:center"><h1 style="margin:0">${e(title)}</h1><p>${e(text)}</p><p><a style="color:#ffcf4a" href="">Try again</a></p>`);
+  res.end(`<!doctype html><meta name="viewport" content="width=device-width"><title>${e(title)}</title><body style="background:#13201f;color:#f4ecd9;font:20px/1.5 system-ui;display:grid;place-content:center;min-height:90vh;padding:20px;text-align:center"><h1 style="margin:0">${e(title)}</h1><p>${e(text)}</p><p><a style="color:#ffcf4a" ${home ? 'href="/" target="_top">Back to the shelf' : 'href="">Try again'}</a></p>`);
 }
 export async function sendFile(req, res, root, rel, type) {
   if (!['GET', 'HEAD'].includes(req.method)) { res.writeHead(405); return res.end(); }
@@ -30,7 +30,7 @@ export async function sendFile(req, res, root, rel, type) {
 }
 function forwardHeaders(req, prefix) {
   const h = { ...req.headers, 'x-forwarded-prefix': prefix };
-  if (h.cookie) { h.cookie = h.cookie.split(/;\s*/).filter(c => !c.startsWith('shelf_admin=')).join('; '); if (!h.cookie) delete h.cookie; } // games never see the admin login
+  if (h.cookie) { h.cookie = h.cookie.split(/;\s*/).filter(c => !c.startsWith('shelf_')).join('; '); if (!h.cookie) delete h.cookie; } // games never see the admin login or the unlock
   return h;
 }
 export function proxy(req, res, p, url, prefix) {

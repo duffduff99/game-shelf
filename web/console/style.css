@@ -18,7 +18,7 @@ h1{font-size:clamp(32px,4.6vw,92px);line-height:1.02;font-weight:800;letter-spac
 .box:focus,.box:hover{outline:none;transform:translateY(-3%) scale(1.09);z-index:2}.box:focus{box-shadow:0 0 0 5px var(--lamp),0 16px 34px #000a}
 #empty{position:absolute;inset:0;display:grid;place-content:center;text-align:center;padding:40px;font-size:1.3em}
 footer{display:flex;gap:2em;padding:1.6vh 5vw calc(1.6vh + env(safe-area-inset-bottom));background:#0c1514;color:var(--dim)}footer button{background:none;padding:.2em 0}
-kbd{font:inherit;font-weight:800;display:inline-grid;place-items:center;min-width:1.7em;height:1.7em;padding:0 .4em;margin-right:.5em;border-radius:99px;background:var(--text);color:var(--room)}kbd.a{background:#7ed36b}kbd.y{background:var(--lamp)}
+kbd{font:inherit;font-weight:800;display:inline-grid;place-items:center;min-width:1.7em;height:1.7em;padding:0 .4em;margin-right:.5em;border-radius:99px;background:var(--text);color:var(--room)}kbd.a{background:#7ed36b}kbd.y{background:var(--lamp)}kbd.x{background:#6db3f2}
 #stage{position:fixed;inset:0;background:#000}#game{width:100%;height:100%;border:0;display:block}
 #loading{position:absolute;inset:0;display:grid;place-items:center;font-size:1.6em;background:var(--room)}
 #tab{position:absolute;left:0;top:50%;width:34px;height:64px;margin-top:-32px;border-radius:0 14px 14px 0;background:#13201fcc;opacity:.35}#tab:hover,#tab:focus-visible{opacity:1}
@@ -28,7 +28,9 @@ dialog button{display:block;width:100%;padding:.75em 1.2em;border-radius:10px;ba
 #pause{width:min(26em,90vw)}#join[open]{display:flex;gap:1.8em;align-items:center;max-width:min(52em,94vw)}#qr{flex:none;width:min(16em,38vw);background:#fff;border-radius:10px;padding:.8em}#qr svg{display:block;width:100%;height:auto}
 #how{margin:.5em 0}#addr{font-weight:800;font-size:1.15em;color:var(--lamp);overflow-wrap:anywhere}.dim{color:var(--dim);font-size:.9em;margin-top:.5em}
 .unplugged .pad{display:none}.plugged .keys{display:none}
-@media(max-width:640px){:root{--box:43vw}header{min-height:0;padding-top:calc(24px + env(safe-area-inset-top))}#shelf{padding-top:36px}#clock,footer{display:none}#join[open]{flex-direction:column}#qr{width:60vw}}
+#shelf h2{grid-column:1/-1;font-size:1.15em;color:var(--dim)}#lock{display:none}
+#pin{width:min(17em,90vw);text-align:center}#dots{min-height:1.6em;margin:.5em 0;letter-spacing:.12em}#pad{display:grid;grid-template-columns:repeat(3,1fr);gap:.6em}#pad button{margin:0;text-align:center;font-size:1.25em}#perr{min-height:1.4em}
+@media(max-width:640px){#lock{display:block;align-self:start;flex:none;padding:.5em .9em;border-radius:99px;background:var(--ledge);font-weight:600}:root{--box:43vw}header{min-height:0;padding-top:calc(24px + env(safe-area-inset-top))}#shelf{padding-top:36px}#clock,footer{display:none}#join[open]{flex-direction:column}#qr{width:60vw}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 /* installed on a phone: keep games clear of the notch, which they cannot measure from inside a frame */
 .app #stage{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}.app #tab{left:env(safe-area-inset-left)}

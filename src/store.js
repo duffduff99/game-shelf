@@ -19,6 +19,7 @@ export function cleanMeta(m) {
   if (m.phones !== undefined) out.phones = ['play', 'pad', 'no'].includes(m.phones) ? m.phones : 'no'; // everyone's own screen, controller for the TV, or neither
   if (m.join !== undefined) { out.join = String(m.join).replace(/^\.?\//, ''); if (!/^[A-Za-z0-9._~/?=&-]{0,100}$/.test(out.join) || out.join.split('/').includes('..')) throw oops(400, '"join" must be a simple path such as "join.html".'); }
   if (m.hidden !== undefined) out.hidden = !!m.hidden;
+  if (m.adult !== undefined) out.adult = !!m.adult; // grown-ups only: needs the PIN
   if (m.keys !== undefined) {
     const k = { ...DEFAULT_KEYS, ...m.keys }; out.keys = { move: ['arrows', 'wasd', 'off'].includes(k.move) ? k.move : 'arrows' };
     for (const b of ['a', 'b', 'x', 'y', 'start']) out.keys[b] = KEY.test(k[b]) ? k[b] : '';
@@ -57,7 +58,7 @@ export class Store {
   async unstage(id, n) { await fs.rm(this.files(id, n), { recursive: true, force: true }); if (!this.games.has(id)) await fs.rm(this.at(id), { recursive: true, force: true }); }
   async activate(id, n, info, meta) {
     const old = this.games.get(id), v = { n, at: new Date().toISOString(), ...info };
-    const g = old ? { ...old, current: n, versions: [...old.versions, v] } : { id, description: '', players: '1', controls: ['keyboard', 'mouse'], hidden: false, phones: 'no', join: '', keys: DEFAULT_KEYS, plays: 0, last: null, cover: null, ...meta, added: v.at, current: n, versions: [v] };
+    const g = old ? { ...old, adult: !!(old.adult || meta.adult), current: n, versions: [...old.versions, v] } : { id, description: '', players: '1', controls: ['keyboard', 'mouse'], hidden: false, adult: false, phones: 'no', join: '', keys: DEFAULT_KEYS, plays: 0, last: null, cover: null, ...meta, added: v.at, current: n, versions: [v] };
     const drop = g.versions.slice(0, -KEEP); g.versions = g.versions.slice(-KEEP); await this.write(g);
     for (const d of drop) await fs.rm(this.files(id, d.n), { recursive: true, force: true });
     return g;

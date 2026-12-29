@@ -4,24 +4,27 @@ const DIRS = ['up', 'down', 'left', 'right'], phone = matchMedia('(pointer: coar
 // An installed app has no Back button, so there a phone keeps the shelf around the game to offer a way out.
 const installed = navigator.standalone === true || matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches, direct = phone && !installed;
 if (phone && installed) { document.body.classList.add('app'); document.querySelector('meta[name=viewport]').content += ',maximum-scale=1,user-scalable=no'; }
-let games = [], publicUrl = '', focusId = null, playing = null, sig = '';
+let games = [], publicUrl = '', grownups = 'none', focusId = null, playing = null, sig = '';
 
 // ---------- shelf ----------
 const hue = s => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
 async function refresh() {
   if (playing) return;
-  try { const r = await (await fetch('api/games', { cache: 'no-store' })).json(); games = r.games; publicUrl = r.publicUrl; } catch { return; }
-  const s = JSON.stringify(games); if (s !== sig) { sig = s; draw(); }
+  try { const r = await (await fetch('api/games', { cache: 'no-store' })).json(); games = r.games; publicUrl = r.publicUrl; grownups = r.grownups; } catch { return; }
+  const s = JSON.stringify([games, grownups]); if (s !== sig) { sig = s; draw(); }
 }
 function draw() {
   const had = document.activeElement?.classList.contains('box');
-  $('shelf').replaceChildren(...games.map(g => {
+  const slotFor = g => {
     const slot = el('div', null, 'slot'), b = el('button', null, 'box'); slot.setAttribute('role', 'listitem'); b.dataset.id = g.id; b.style.setProperty('--h', hue(g.id)); b.setAttribute('aria-label', g.title);
     if (g.cover) { const i = el('img'); i.src = `covers/${g.id}?${g.cover}`; i.alt = ''; b.append(i); } else b.append(el('i'), el('b', g.title));
     if (g.online) b.append(el('em', `${g.online} playing`));
     b.onfocus = () => show(g); b.onmouseenter = () => { if (!phone) b.focus({ preventScroll: true }); }; b.onclick = () => launch(g); slot.append(b); return slot;
-  }));
-  settle(); $('empty').hidden = games.length > 0; const cur = games.find(g => g.id === focusId) || games[0];
+  }, kids = games.filter(g => !g.adult), adult = games.filter(g => g.adult);
+  $('shelf').replaceChildren(...(adult.length && kids.length ? [el('h2', 'Everyone')] : []), ...kids.map(slotFor), ...(adult.length ? [el('h2', 'Grown-ups')] : []), ...adult.map(slotFor));
+  $('lock').hidden = grownups === 'none'; $('lock').textContent = grownups === 'open' ? 'Lock' : 'Grown-ups';
+  settle(); $('empty').hidden = games.length > 0; $('empty').textContent = grownups === 'locked' ? 'Everything on this shelf is for grown-ups.' : 'The shelf is empty. Turn on the admin page (ADMIN_ENABLED) and add your first game from a computer.';
+  const cur = games.find(g => g.id === focusId) || kids[0] || games[0]; if (!cur) { focusId = null; for (const k of ['title', 'desc', 'facts']) $(k).replaceChildren(); hints(null); }
   if (cur) { show(cur); if (had || !document.activeElement || document.activeElement === document.body) box(cur.id)?.focus({ preventScroll: true }); }
 }
 const box = id => $('shelf').querySelector(`[data-id="${id}"]`), current = () => games.find(g => g.id === focusId);
@@ -37,7 +40,7 @@ function settle() { const h = $('info'); h.style.minHeight = ''; let most = 0; f
 addEventListener('resize', settle);
 function hints(g) {
   const h = (k, cls, key, text, fn) => { const b = el('button'), p = el('kbd', k, 'pad ' + cls), q = el('kbd', key, 'keys'); b.append(p, q, text); b.tabIndex = -1; b.onclick = fn; return b; };
-  $('hints').replaceChildren(h('A', 'a', 'Enter', 'Play', () => launch(current())), ...(g.phones !== 'no' ? [h('Y', 'y', 'J', 'Join by phone', () => join(current()))] : []));
+  $('hints').replaceChildren(...(g ? [h('A', 'a', 'Enter', 'Play', () => launch(current()))] : []), ...(g && g.phones !== 'no' ? [h('Y', 'y', 'J', 'Join by phone', () => join(current()))] : []), ...(grownups !== 'none' ? [h('X', 'x', 'G', grownups === 'open' ? 'Lock grown-ups\' games' : 'Grown-ups\' games', toggleLock)] : []));
 }
 
 // ---------- playing ----------
@@ -61,13 +64,29 @@ function quit() { if (!playing) return; for (const d of document.querySelectorAl
 addEventListener('popstate', () => { const g = games.find(g => '#' + g.id === location.hash); if (g && !playing) open(g); else if (!g) quit(); });
 let toastT; function toast(t) { $('toast').textContent = t; $('toast').classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => $('toast').classList.remove('on'), 4000); }
 function menu() { if (!playing || $('pause').open || $('join').open) return; release(); $('ptitle').textContent = playing.title; $('pjoin').hidden = playing.phones === 'no'; $('pause').showModal(); }
-function join(g) {
+async function join(g) {
   if (!g || g.phones === 'no') return;
-  const base = publicUrl || location.origin + location.pathname.replace(/[^/]*$/, '').replace(/\/$/, ''), url = `${base}/play/${g.id}/${g.join || ''}`, q = window.qrcode(0, 'M'); q.addData(url); q.make();
+  const base = publicUrl || location.origin + location.pathname.replace(/[^/]*$/, '').replace(/\/$/, ''), url = `${base}/play/${g.id}/${g.join || ''}`; let code = url;
+  if (g.adult) try { code += (url.includes('?') ? '&' : '?') + 'pass=' + (await ask('pass', { id: g.id })).pass; } catch { if (!playing) { sig = ''; refresh(); askPin(); } return; }
+  const q = window.qrcode(0, 'M'); q.addData(code); q.make();
   $('qr').innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); $('addr').textContent = url.replace(/^https?:\/\//, '');
-  $('how').textContent = g.phones === 'pad' ? 'Point your phone camera here. Your phone becomes your controller, so keep this screen on the game.' : 'Point your phone camera here. You play on your own screen, in the same match as everyone else.';
+  $('how').textContent = g.phones === 'pad' ? 'Point your phone camera here. Your phone becomes your controller, so keep this screen on the game.' : 'Point your phone camera here. You play on your own screen, in the same match as everyone else.'; $('soon').hidden = !g.adult;
   $('join').showModal();
 }
+// ---------- grown-ups' games ----------
+const ask = async (path, body) => { const r = await fetch('api/' + path, { method: 'POST', headers: { 'x-shelf': '1' }, body: JSON.stringify(body || {}) }), b = await r.json(); if (!r.ok) throw new Error(b.error); return b; };
+let typed = '';
+const dots = () => { $('dots').textContent = '●'.repeat(typed.length) || 'Enter the PIN'; };
+function askPin() { typed = ''; $('perr').textContent = ''; dots(); $('pin').showModal(); $('pad').firstElementChild.focus(); }
+async function pinKey(k) {
+  if (k === 'del') typed = typed.slice(0, -1); else if (k !== 'ok') { if (typed.length < 12) typed += k; }
+  else if (typed) { const pin = typed; typed = ''; try { await ask('unlock', { pin }); $('pin').close(); await refresh(); const g = games.find(g => g.adult); if (g) box(g.id)?.focus(); return; } catch (e) { $('perr').textContent = e.message; $('pad').firstElementChild.focus(); } }
+  dots();
+}
+for (const [k, t] of [...'123456789'].map(n => [n, n]).concat([['del', '⌫'], ['0', '0'], ['ok', 'OK']])) { const b = el('button', t); b.dataset.k = k; if (k === 'del') b.setAttribute('aria-label', 'Delete'); b.onclick = () => pinKey(k); $('pad').append(b); }
+async function toggleLock() { if (grownups === 'locked') askPin(); else if (grownups === 'open') { await ask('lock'); await refresh(); } }
+$('lock').onclick = toggleLock;
+
 const acts = { resume: () => $('pause').close(), join: () => { $('pause').close(); join(playing); }, restart: () => { $('pause').close(); $('loading').hidden = false; $('game').contentWindow.location.reload(); }, quit: () => history.state?.game ? history.back() : (history.replaceState(null, '', location.pathname), quit()), close: () => $('join').close() };
 for (const b of document.querySelectorAll('[data-do]')) b.onclick = () => acts[b.dataset.do]();
 for (const d of document.querySelectorAll('dialog')) d.onclose = () => { if (playing) $('game').contentWindow.focus(); else box(focusId)?.focus(); };
@@ -79,8 +98,11 @@ function move(dir) {
   const cur = list.includes(document.activeElement) ? document.activeElement : null; (cur ? nearest(cur, list, dir) : list[0])?.focus({ preventScroll: true });
 }
 addEventListener('keydown', e => {
-  if (playing && !document.querySelector('dialog[open]')) return; const dir = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }[e.key];
+  if (playing && !document.querySelector('dialog[open]')) return;
+  if ($('pin').open && /^(\d|Backspace)$/.test(e.key)) { pinKey(e.key === 'Backspace' ? 'del' : e.key); $('pad').lastElementChild.focus(); return; }
+  const dir = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }[e.key];
   if (dir) { e.preventDefault(); move(dir); } else if (e.key.toLowerCase() === 'j' && !playing && !$('join').open) join(current());
+  else if (e.key.toLowerCase() === 'g' && !playing && !document.querySelector('dialog[open]')) toggleLock();
 });
 let plugged = false, prev = new Set(), repeat = {}, combo = 0, sent = new Map(), armed = true;
 function release() { for (const code of sent.values()) try { fakeKey($('game').contentWindow, 'keyup', code); } catch {} sent.clear(); armed = false; }
@@ -100,6 +122,7 @@ function tick(now) {
   if (!armed) return;
   if (hit.has('a')) (dialog ? dialog.contains(document.activeElement) && document.activeElement : current() && box(focusId))?.click();
   if (hit.has('b') && dialog) dialog.close(); if (hit.has('y') && !dialog) join(current());
+  if (hit.has('x')) { if (dialog === $('pin')) pinKey('del'); else if (!dialog) toggleLock(); }
 }
 // For games without controller support: walk their menus, otherwise press keys for them.
 function assist(down, hit) {
