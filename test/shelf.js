@@ -1,5 +1,5 @@
 // End-to-end checks against a real shelf on temporary ports. node test/shelf.js [cat-game.zip]
-import fs from 'node:fs/promises'; import os from 'node:os'; import path from 'node:path'; import net from 'node:net';
+import fs from 'node:fs/promises'; import os from 'node:os'; import path from 'node:path'; import net from 'node:net'; import { spawn } from 'node:child_process';
 import { zipSync, strToU8 } from 'fflate'; import { createShelf } from '../src/app.js';
 let bad = 0; const ok = (c, m, x) => { console.log(c ? 'ok  ' : 'FAIL', m, c ? '' : x ?? ''); if (!c) bad++; };
 const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'shelf-')), shelf = await createShelf({ dataDir: dir, password: 'hunter2', idleMs: 1200, bootMs: 4000 });
@@ -46,5 +46,10 @@ if (process.argv[2]) {
   const got = await new Promise(done => { const ws = new WebSocket(C.replace('http', 'ws') + '/play/cat-game/'); let n = 0; ws.onopen = () => ws.send('{"t":"join","name":"T"}'); ws.onmessage = () => { if (++n === 40) { const s = shelf.runner.status('cat-game'); ws.close(); done(s); } }; ws.onerror = () => done(null); setTimeout(() => done(null), 6000); }); ok(got?.online === 1, 'cat game plays through the shelf', got);
 }
 const again = await createShelf({ dataDir: dir, password: 'x' }); ok(again.store.games.size === shelf.store.games.size, 'games survive a restart'); await again.close();
+// the real start-up: is the admin page really off?
+const boot = async env => { const free = async () => { const s = net.createServer(), u = await up(s); s.close(); return new URL(u).port; }, [c, a] = [await free(), await free()], p = spawn(process.execPath, ['src/main.js'], { cwd: new URL('..', import.meta.url), env: { PATH: process.env.PATH, DATA_DIR: dir, CONSOLE_PORT: c, ADMIN_PORT: a, ...env } }); let log = ''; p.stdout.on('data', d => log += d);
+  for (let i = 0; i < 100 && !/Admin page is/.test(log); i++) await sleep(50); await sleep(100); const code = u => fetch(u).then(r => r.status, () => 0), r = { console: await code(`http://127.0.0.1:${c}/healthz`), admin: await code(`http://127.0.0.1:${a}/`), viaConsole: await code(`http://127.0.0.1:${c}/api/login`), log }; p.kill(); return r; };
+const [b1, b2, b3, b4] = await Promise.all([{ ADMIN_PASSWORD: 'pw' }, { ADMIN_ENABLED: 'true' }, { ADMIN_ENABLED: 'true', ADMIN_PASSWORD: 'change-me' }, { ADMIN_ENABLED: 'True', ADMIN_PASSWORD: 'pw' }].map(boot));
+ok(b1.console === 200 && b1.admin === 0 && b1.viaConsole === 404, 'admin page is off by default', JSON.stringify(b1)); ok(b2.admin === 0 && b3.admin === 0 && /password of your own/.test(b2.log + b3.log), 'admin page refuses a missing or example password'); ok(b4.console === 200 && b4.admin === 200, 'admin page runs when enabled', JSON.stringify(b4));
 await adm('games/srv', { method: 'DELETE' }); ok((await fetch(C + '/play/srv/')).status === 404, 'removed game is gone'); await shelf.close(); await fs.rm(dir, { recursive: true });
 console.log(bad ? `${bad} failed` : 'All good.'); process.exit(bad ? 1 : 0);

@@ -8,7 +8,8 @@ Everything is set with environment variables. The image is built from this repos
 
 | Variable | Default | What it does |
 |---|---|---|
-| `ADMIN_PASSWORD` | none, **required** | Password for the admin page |
+| `ADMIN_ENABLED` | `false` | Set to `true` to turn on the admin page |
+| `ADMIN_PASSWORD` | none | Password for the admin page, which stays off without one |
 | `PUBLIC_URL` | the address the TV has open | The console's HTTPS address, used for phone QR codes |
 | `CONSOLE_PORT` | `8080` | Port for the console. `192.168.1.5:8080` uses that address only |
 | `ADMIN_PORT` | `8081` | Port for the admin page, same format |
@@ -22,6 +23,8 @@ Everything is set with environment variables. The image is built from this repos
 3. Under the deploy options, turn on **Build images on deploy**. **Re-pull images** is not needed.
 4. Add the variables above. Mark `ADMIN_PASSWORD` as a secret.
 5. Deploy.
+
+**To add or change games:** set `ADMIN_ENABLED` to `true` and redeploy. When you are done, set it back to `false` and redeploy. Your games keep working. While it is off, nothing answers on the admin port, so a reverse proxy shows its own error page there.
 
 Docker names the storage volume after the stack, so a stack with a different name starts with an empty shelf.
 
@@ -104,13 +107,15 @@ A multiplayer zip holds a small Node.js server program plus the web pages it ser
 
 ## Adding games
 
-Drop a `.html` or a `.zip` on the admin page. Multiplayer uploads are test-started first and refused, with the log, if they do not run. The five latest versions are kept, so you can roll back.
+Turn on the admin page with `ADMIN_ENABLED`, then drop a `.html` or a `.zip` on it. Multiplayer uploads are test-started first and refused, with the log, if they do not run. The five latest versions are kept, so you can roll back.
 
 **Copy Claude prompt** gives you `PROMPT.md`: paste it into Claude, describe your game at the top, and upload what you get. To change a game later, press Download, give that file to Claude, then use Update.
 
 Games without controller support still work in many cases: the console lets the controller move through their on-screen buttons, and sends key presses during play. Set the keys under Edit. Games aimed with a mouse need real controller support.
 
 ## Safety
+
+Whoever can log in to the admin page can run code on this server. Keep it off when you are not using it, choose a long password that you use nowhere else, and allow port 8081 only from your own computer. Block connections from this container to the rest of your network if you can.
 
 Every multiplayer game runs under Node's permission model: it can read its own folder and write its own save folder, nothing else. It can still use the network. All games share one web address, so they can see each other's browser storage. That suits games you made yourself. Do not upload code from strangers.
 

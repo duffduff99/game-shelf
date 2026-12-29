@@ -11,9 +11,10 @@ import { json, page, sendFile, proxy, proxySocket, body } from './http.js';
 const HERE = path.dirname(fileURLToPath(import.meta.url)), WEB = path.join(HERE, '..', 'web'), QR = path.join(HERE, '..', 'node_modules', 'qrcode-generator');
 const SESSION = 7 * 86400e3;
 
+// Without a password there is no admin server at all, so nothing can be uploaded or changed.
 export async function createShelf({ dataDir, password, publicUrl = '', ...opts }) {
   const store = new Store(dataDir); await store.load(); const runner = new Runner(store, opts), sessions = new Map();
-  const hash = await secret(dataDir, password);
+  const hash = password ? await secret(password) : null;
   const listed = g => { const v = store.type(g.id); return { id: g.id, title: g.title, description: g.description, players: g.players, controls: g.controls, keys: g.keys, phones: g.phones, join: g.join, cover: g.cover?.v || null, type: v.type, last: g.last, ...runner.status(g.id) }; };
   const guard = fn => async (req, res) => { try { await fn(req, res); } catch (e) { if (!e.status) console.error(e); if (res.headersSent) return res.destroy(); json(res, e.status || 500, { error: e.status ? e.message : 'Something went wrong on the server.', log: e.log, code: e.code }); } };
   const target = url => { const m = /^\/play\/([a-z0-9-]+)(\/[^?]*)?(\?.*)?$/.exec(url); return m && store.games.has(m[1]) ? { id: m[1], rest: m[2], query: m[3] || '', prefix: `/play/${m[1]}` } : null; };
@@ -50,7 +51,7 @@ export async function createShelf({ dataDir, password, publicUrl = '', ...opts }
   const locked = async (id, fn) => { if (busy.has(id)) throw oops(409, 'Another change to this game is still running.'); busy.add(id); try { return await fn(); } finally { busy.delete(id); } };
   const full = g => ({ ...listed(g), hidden: g.hidden, plays: g.plays, current: g.current, versions: g.versions });
 
-  const adminServer = http.createServer(guard(async (req, res) => {
+  const adminServer = !hash ? null : http.createServer(guard(async (req, res) => {
     res.setHeader('x-frame-options', 'DENY'); res.setHeader('content-security-policy', "default-src 'self'; img-src 'self' blob:; frame-ancestors 'none'"); res.setHeader('referrer-policy', 'no-referrer');
     const u = new URL(req.url, 'http://x'), url = u.pathname, M = req.method;
     if (!url.startsWith('/api/')) { const c = /^\/covers\/([a-z0-9-]+)$/.exec(url); if (c && session(req) && store.games.get(c[1])?.cover) return sendFile(req, res, store.at(c[1]), 'cover', store.get(c[1]).cover.type); return sendFile(req, res, path.join(WEB, 'admin'), clean(url) ?? '/nope'); }
@@ -92,16 +93,10 @@ export async function createShelf({ dataDir, password, publicUrl = '', ...opts }
     }
     throw oops(404, 'Not found.');
   }));
-  adminServer.requestTimeout = 10 * 60e3;
-  return { store, runner, consoleServer, adminServer, async close() { await runner.close(); for (const s of [consoleServer, adminServer]) { s.close(); s.closeAllConnections(); } } };
+  if (adminServer) adminServer.requestTimeout = 10 * 60e3;
+  return { store, runner, consoleServer, adminServer, async close() { await runner.close(); for (const s of [consoleServer, adminServer].filter(Boolean)) { s.close(); s.closeAllConnections(); } } };
 }
 
 const scrypt = (pw, salt) => new Promise((ok, no) => crypto.scrypt(pw, salt, 64, (e, k) => e ? no(e) : ok(k)));
 async function matches(pw, { salt, key }) { return crypto.timingSafeEqual(await scrypt(pw, salt), Buffer.from(key, 'hex')); }
-async function secret(dir, password) {
-  const make = async pw => { const salt = crypto.randomBytes(16).toString('hex'); return { salt, key: (await scrypt(pw, salt)).toString('hex') }; };
-  if (password) return make(password);
-  const file = path.join(dir, 'admin.json'); try { return JSON.parse(await fs.readFile(file, 'utf8')); } catch (e) { if (e.code !== 'ENOENT') throw e; }
-  const pw = crypto.randomBytes(9).toString('base64url'), h = await make(pw); await fs.writeFile(file, JSON.stringify(h), { mode: 0o600 });
-  console.log(`\n  ADMIN PASSWORD (shown once): ${pw}\n  Set ADMIN_PASSWORD to choose your own.\n`); return h;
-}
+async function secret(pw) { const salt = crypto.randomBytes(16).toString('hex'); return { salt, key: (await scrypt(pw, salt)).toString('hex') }; }
