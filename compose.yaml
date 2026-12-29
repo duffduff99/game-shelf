@@ -1,16 +1,20 @@
+# Every setting is an environment variable. Set them in your Docker manager
+# (Dockhand, Portainer, ...) or in a .env file next to this one. Only
+# ADMIN_PASSWORD is required.
 services:
   game-shelf:
     build: .
+    pull_policy: build   # there is no published image, so always build from this repository
     container_name: game-shelf
     init: true
     restart: unless-stopped
     ports:
-      - "8080:8080"   # console
-      - "8081:8081"   # admin
+      - "${CONSOLE_PORT:-8080}:8080"   # console. To use one address only: 192.168.1.5:8080
+      - "${ADMIN_PORT:-8081}:8081"     # admin
     environment:
-      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Put ADMIN_PASSWORD=something in a .env file next to this one}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set the ADMIN_PASSWORD environment variable}
       PUBLIC_URL: ${PUBLIC_URL:-}      # e.g. https://games.example.lan, used for QR codes
-      IDLE_MINUTES: 5                  # stop an empty multiplayer game after this long
+      IDLE_MINUTES: ${IDLE_MINUTES:-5}   # stop an empty multiplayer game after this long
     volumes:
       - shelf-data:/data
     # Lock it down: no root, no extra powers, nothing writable but /data.
@@ -19,6 +23,6 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     pids_limit: 300
-    mem_limit: 2g
+    mem_limit: ${MEMORY_LIMIT:-2g}
 volumes:
   shelf-data:

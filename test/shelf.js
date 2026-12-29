@@ -11,6 +11,9 @@ const put = (name, data, into) => adm(`import?name=${name}${into ? '&into=' + in
 ok((await adm('games')).status === 401, 'admin needs a login'); ok((await adm('login', { method: 'POST', body: '{"password":"no"}' })).status === 401, 'wrong password refused');
 let r = await adm('login', { method: 'POST', body: '{"password":"hunter2"}', headers: { 'x-forwarded-proto': 'https' } }); const sc = r.headers.get('set-cookie'); ok(/HttpOnly/.test(sc) && /Secure/.test(sc) && /SameSite=Strict/.test(sc), 'login cookie is locked down behind HTTPS'); cookie = sc.split(';')[0];
 ok((await fetch(A + '/api/logout', { method: 'POST', headers: { cookie } })).status === 403, 'requests forged by a game page are blocked');
+// installable app
+r = await fetch(C + '/manifest.webmanifest'); const mf = await r.json(); ok(r.headers.get('content-type') === 'application/manifest+json' && (await Promise.all(mf.icons.map(async i => (await fetch(C + '/' + i.src)).headers.get('content-type')))).every(t => t === 'image/png'), 'app manifest and icons are served');
+ok(/javascript/.test((await fetch(C + '/sw.js')).headers.get('content-type')), 'service worker is served');
 // single page games
 r = await (await put('my-game.html', '<!doctype html><title>Leaf Blower &amp; Co</title><script src="/x.js"></script><script>onkeydown=1</script>')).json(); ok(r.game?.id === 'leaf-blower-co' && r.game.title === 'Leaf Blower & Co' && r.notes.some(n => n.includes('relative')), 'html import: title, id and advice', JSON.stringify(r));
 ok((await (await fetch(C + '/play/leaf-blower-co')).text()).includes('Leaf Blower'), 'html game is served, slash added');
