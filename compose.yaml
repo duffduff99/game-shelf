@@ -1,6 +1,5 @@
 # Every setting is an environment variable. Set them in your Docker manager
-# (Dockhand, Portainer, ...) or in a .env file next to this one. Only
-# ADMIN_PASSWORD is required.
+# (Dockhand, Portainer, ...) or in a .env file next to this one.
 services:
   game-shelf:
     build: .
@@ -10,9 +9,10 @@ services:
     restart: unless-stopped
     ports:
       - "${CONSOLE_PORT:-8080}:8080"   # console. To use one address only: 192.168.1.5:8080
-      - "${ADMIN_PORT:-8081}:8081"     # admin
+      - "${ADMIN_PORT:-8081}:8081"     # admin, answers only while ADMIN_ENABLED is true
     environment:
-      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set the ADMIN_PASSWORD environment variable}
+      ADMIN_ENABLED: ${ADMIN_ENABLED:-false}   # true while you add or change games, then false again
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       PUBLIC_URL: ${PUBLIC_URL:-}      # e.g. https://games.example.lan, used for QR codes
       IDLE_MINUTES: ${IDLE_MINUTES:-5}   # stop an empty multiplayer game after this long
     volumes:
