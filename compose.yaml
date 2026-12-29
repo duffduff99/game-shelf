@@ -1,0 +1,24 @@
+services:
+  game-shelf:
+    build: .
+    container_name: game-shelf
+    init: true
+    restart: unless-stopped
+    ports:
+      - "8080:8080"   # console
+      - "8081:8081"   # admin
+    environment:
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Put ADMIN_PASSWORD=something in a .env file next to this one}
+      PUBLIC_URL: ${PUBLIC_URL:-}      # e.g. https://games.example.lan, used for QR codes
+      IDLE_MINUTES: 5                  # stop an empty multiplayer game after this long
+    volumes:
+      - shelf-data:/data
+    # Lock it down: no root, no extra powers, nothing writable but /data.
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 300
+    mem_limit: 2g
+volumes:
+  shelf-data:

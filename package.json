@@ -1,0 +1,10 @@
+{
+  "name": "game-shelf",
+  "version": "1.0.0",
+  "description": "A self-hosted game console for home-made browser games",
+  "type": "module",
+  "private": true,
+  "scripts": { "start": "node src/main.js", "test": "node test/shelf.js" },
+  "engines": { "node": ">=22.13" },
+  "dependencies": { "fflate": "^0.8.2", "qrcode-generator": "^1.4.4" }
+}

@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Game Shelf admin</title><link rel="stylesheet" href="style.css"><script type="module" src="app.js"></script></head>
+<body>
+<form id="login" hidden><h1>Game Shelf admin</h1><label>Password <input id="pw" type="password" autocomplete="current-password" required></label><button class="main">Log in</button><p class="err" id="lerr" role="alert"></p></form>
+<main id="app" hidden>
+  <header><h1>Game Shelf admin</h1><div><button id="prompt">Copy Claude prompt</button> <button id="logout">Log out</button></div></header>
+  <label id="drop"><input id="file" type="file" accept=".html,.htm,.zip"><b>Add a game</b><span>Drop a .html or .zip here, or click to choose</span></label>
+  <section id="result" role="status" hidden></section>
+  <div id="list"></div>
+</main>
+<dialog id="edit"><form id="ef" method="dialog"><h2 id="etitle"></h2>
+  <label>Title <input name="title" maxlength="60" required></label><label>Description <textarea name="description" maxlength="240" rows="3"></textarea></label>
+  <label>Players <input name="players" maxlength="12" placeholder="1-4"></label>
+  <label>Phones <select name="phones"><option value="no">Not used</option><option value="play">Play on their own screen</option><option value="pad">Act as controllers for the TV</option></select></label>
+  <label>Page phones open <input name="join" maxlength="100" placeholder="Leave empty for the front page"></label>
+  <fieldset><legend>Controls the game supports</legend><label><input type="checkbox" name="c" value="keyboard"> Keyboard</label><label><input type="checkbox" name="c" value="mouse"> Mouse</label><label><input type="checkbox" name="c" value="touch"> Touch</label><label><input type="checkbox" name="c" value="gamepad"> Controller</label></fieldset>
+  <fieldset id="keys"><legend>No controller support? Send these keys instead</legend><label>Stick <select name="move"><option value="arrows">Arrow keys</option><option value="wasd">WASD</option><option value="off">Nothing</option></select></label>
+  <label>A <input name="ka"></label><label>B <input name="kb"></label><label>X <input name="kx"></label><label>Y <input name="ky"></label><label>Menu <input name="kstart"></label><p>Click a box and press the key you want. Backspace clears it.</p></fieldset>
+  <label class="tick"><input type="checkbox" name="hidden"> Hide from the console</label>
+  <p class="err" id="eerr" role="alert"></p><div class="acts"><button value="cancel" formnovalidate>Cancel</button><button class="main" id="save" value="save">Save</button></div></form></dialog>
+<dialog id="log"><h2 id="logt"></h2><pre id="logp"></pre><form method="dialog"><button class="main">Close</button></form></dialog>
+<input id="pick" type="file" hidden>
+</body></html>
