@@ -1,6 +1,9 @@
 import { read, nearest, fakeKey, menuButtons } from './pad.js';
 const $ = id => document.getElementById(id), el = (t, x, c) => { const e = document.createElement(t); if (x != null) e.textContent = x; if (c) e.className = c; return e; };
 const DIRS = ['up', 'down', 'left', 'right'], phone = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 820;
+// An installed app has no Back button, so there a phone keeps the shelf around the game to offer a way out.
+const installed = navigator.standalone === true || matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches, direct = phone && !installed;
+if (phone && installed) { document.body.classList.add('app'); document.querySelector('meta[name=viewport]').content += ',maximum-scale=1,user-scalable=no'; }
 let games = [], publicUrl = '', focusId = null, playing = null, sig = '';
 
 // ---------- shelf ----------
@@ -18,16 +21,20 @@ function draw() {
     if (g.online) b.append(el('em', `${g.online} playing`));
     b.onfocus = () => show(g); b.onmouseenter = () => { if (!phone) b.focus({ preventScroll: true }); }; b.onclick = () => launch(g); slot.append(b); return slot;
   }));
-  $('empty').hidden = games.length > 0; const cur = games.find(g => g.id === focusId) || games[0];
+  settle(); $('empty').hidden = games.length > 0; const cur = games.find(g => g.id === focusId) || games[0];
   if (cur) { show(cur); if (had || !document.activeElement || document.activeElement === document.body) box(cur.id)?.focus({ preventScroll: true }); }
 }
 const box = id => $('shelf').querySelector(`[data-id="${id}"]`), current = () => games.find(g => g.id === focusId);
 const NAMES = { keyboard: 'Keyboard', mouse: 'Mouse', touch: 'Touch', gamepad: 'Controller' };
-function show(g) {
-  focusId = g.id; $('title').textContent = g.title; $('desc').textContent = g.description; document.documentElement.style.setProperty('--hue', hue(g.id));
+function show(g) { focusId = g.id; document.documentElement.style.setProperty('--hue', hue(g.id)); details(g); hints(g); box(g.id)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+function details(g) {
+  $('title').textContent = g.title; $('desc').textContent = g.description;
   const f = [g.players && `${g.players} player${g.players === '1' ? '' : 's'}`, g.controls.map(c => NAMES[c]).join(', '), g.phones === 'play' && 'Phones can play along', g.phones === 'pad' && 'Phones are the controllers'].filter(Boolean).map(t => el('li', t));
-  if (g.online) f.push(el('li', `${g.online} playing now`, 'on')); $('facts').replaceChildren(...f); hints(g); box(g.id)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  if (g.online) f.push(el('li', `${g.online} playing now`, 'on')); $('facts').replaceChildren(...f);
 }
+// Reserve room for the tallest description, so the shelf never moves under a finger or mouse.
+function settle() { const h = $('info'); h.style.minHeight = ''; let most = 0; for (const g of games) { details(g); most = Math.max(most, h.offsetHeight); } h.style.minHeight = most + 'px'; if (current()) details(current()); }
+addEventListener('resize', settle);
 function hints(g) {
   const h = (k, cls, key, text, fn) => { const b = el('button'), p = el('kbd', k, 'pad ' + cls), q = el('kbd', key, 'keys'); b.append(p, q, text); b.tabIndex = -1; b.onclick = fn; return b; };
   $('hints').replaceChildren(h('A', 'a', 'Enter', 'Play', () => launch(current())), ...(g.phones !== 'no' ? [h('Y', 'y', 'J', 'Join by phone', () => join(current()))] : []));
@@ -35,7 +42,7 @@ function hints(g) {
 
 // ---------- playing ----------
 function launch(g) {
-  if (!g) return; if (phone) { location.href = `play/${g.id}/`; return; } // phones get the game itself, not a frame
+  if (!g) return; if (direct) { location.href = `play/${g.id}/`; return; } // phones get the game itself, not a frame
   history.pushState({ game: g.id }, '', '#' + g.id); open(g);
 }
 function open(g) {
@@ -117,5 +124,5 @@ function mark(win, b) {
 }
 
 const clock = () => { $('clock').textContent = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }; clock(); setInterval(clock, 5000);
-document.body.classList.add('unplugged'); await refresh(); const at = games.find(g => '#' + g.id === location.hash); if (at && !phone) open(at); else if (location.hash) history.replaceState(null, '', location.pathname);
-setInterval(refresh, 8000); requestAnimationFrame(tick);
+document.body.classList.add('unplugged'); await refresh(); const at = games.find(g => '#' + g.id === location.hash); if (at && !direct) open(at); else if (location.hash) history.replaceState(null, '', location.pathname);
+navigator.serviceWorker?.register('sw.js').catch(() => {}); setInterval(refresh, 8000); requestAnimationFrame(tick);

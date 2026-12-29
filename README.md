@@ -2,12 +2,35 @@
 
 A game console for your home-made browser games. One Docker container, two addresses: the **console** (port 8080) for everyone, and the **admin** page (port 8081) for you.
 
-## Start it on your Docker server
+## Start it
 
-    cp .env.example .env      # then edit .env: set the password and your address
+Everything is set with environment variables. The image is built from this repository, so there is nothing to pull from a registry.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `ADMIN_PASSWORD` | none, **required** | Password for the admin page |
+| `PUBLIC_URL` | the address the TV has open | The console's HTTPS address, used for phone QR codes |
+| `CONSOLE_PORT` | `8080` | Port for the console. `192.168.1.5:8080` uses that address only |
+| `ADMIN_PORT` | `8081` | Port for the admin page, same format |
+| `IDLE_MINUTES` | `5` | Stops an empty multiplayer game after this long |
+| `MEMORY_LIMIT` | `2g` | Most memory the console and all running games may use together |
+
+### Dockhand
+
+1. Create a stack from Git with this repository's address and branch `main`.
+2. Name it `game-shelf` and leave the compose path as `compose.yaml`.
+3. Under the deploy options, turn on **Build images on deploy**. **Re-pull images** is not needed.
+4. Add the variables above. Mark `ADMIN_PASSWORD` as a secret.
+5. Deploy.
+
+Docker names the storage volume after the stack, so a stack with a different name starts with an empty shelf.
+
+### Command line
+
+    cp .env.example .env      # then edit .env
     docker compose up -d --build
 
-Games, versions and saves live in the `shelf-data` volume, so rebuilding is safe.
+Games, versions and saves live in the `shelf-data` volume, so rebuilding is safe. Removing the stack **with its volumes** deletes them.
 
 ## Reverse proxy
 
@@ -33,7 +56,7 @@ Nginx, inside each `server` block:
 
 Nginx Proxy Manager: turn on "Websockets Support" and put `client_max_body_size 200m;` in the Advanced tab. Caddy and Traefik handle WebSockets by themselves.
 
-If only the proxy should reach the ports, bind them to one address in `compose.yaml`, such as `"192.168.1.5:8081:8081"`. Keep both names off the internet: the console has no login.
+If only the proxy should reach the ports, set `CONSOLE_PORT` and `ADMIN_PORT` to one address, such as `192.168.1.5:8081`. Keep both names off the internet: the console has no login.
 
 ## The TV
 
@@ -50,6 +73,16 @@ Browsers only notice a controller after you press a button on it. Xbox One pads 
 | Y | Join by phone (QR code) | The game decides |
 | Hold View + Menu | | Shelf menu: phone QR code, restart, quit |
 
+## Install it as an app
+
+The console is a PWA. Installing needs the HTTPS address, with a certificate the device trusts.
+
+- **Android:** Chrome menu, "Add to Home screen", "Install"
+- **iPhone, iPad:** Safari share button, "Add to Home Screen"
+- **Computer:** the install icon in the address bar of Chrome or Edge
+
+It opens full screen without browser bars. In a game, the tab on the left edge leads back to the shelf. The games run on your server, so the app needs the home network. Without it you get a page that keeps trying to reconnect. For the TV, kiosk mode is still the better choice because nobody can leave it by accident.
+
 ## Phones
 
 A QR code opens the game on the phone. What happens next depends on the game:
@@ -58,6 +91,16 @@ A QR code opens the game on the phone. What happens next depends on the game:
 - **Phone as controller** (`"phones": "pad"`): the TV shows the game, phones show buttons. The QR code opens the game's `join` page.
 
 Set `PUBLIC_URL` to the address phones should use, or the code uses whatever address the TV has open.
+
+## How multiplayer games run
+
+A multiplayer zip holds a small Node.js server program plus the web pages it serves. It does not need its own container, because this container already has Node.js:
+
+1. Uploading unpacks the zip into the `shelf-data` volume.
+2. When someone opens the game, the console starts its server as a separate process on a private port inside the container.
+3. The console passes everything under `/play/<game>/`, WebSockets included, to that process. No extra ports or proxy rules are needed.
+4. Everyone who opens the game reaches the same process, so they share one match.
+5. When everybody has left, it is stopped after `IDLE_MINUTES`. Files the game saved stay in the volume.
 
 ## Adding games
 

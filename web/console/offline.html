@@ -1,0 +1,4 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Game Shelf</title>
+<body style="background:#13201f;color:#f4ecd9;font:20px/1.5 system-ui;display:grid;place-content:center;min-height:90vh;margin:0;padding:20px;text-align:center">
+<h1 style="margin:0">Can't reach the Game Shelf</h1><p>Check that this device is on the home Wi-Fi. This page keeps trying.</p>
+<script>setInterval(async () => { try { if ((await fetch('/healthz', { cache: 'no-store' })).ok) location.reload(); } catch {} }, 4000);</script>
