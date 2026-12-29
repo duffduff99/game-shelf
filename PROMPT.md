@@ -14,6 +14,7 @@ WHERE IT RUNS
 - The game is served from a sub-path such as /play/my-game/, not from the root of the site.
 
 PACKAGE
+- Only if I say the game is for grown-ups: add "adult": true to game.json. For a single .html file, just remind me to tick the grown-ups box when I upload it.
 - SOLO: deliver ONE self-contained .html file. Everything is inline.
 - OWN SCREENS and PARTY: deliver a .zip holding a Node server, with these at the top level:
   - game.json, for example:

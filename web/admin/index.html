@@ -5,6 +5,7 @@
 <main id="app" hidden>
   <header><h1>Game Shelf admin</h1><div><button id="prompt">Copy Claude prompt</button> <button id="logout">Log out</button></div></header>
   <label id="drop"><input id="file" type="file" accept=".html,.htm,.zip"><b>Add a game</b><span>Drop a .html or .zip here, or click to choose</span></label>
+  <label class="tick" id="adultup"><input type="checkbox" id="adult"> The game I am adding is for grown-ups only</label>
   <section id="result" role="status" hidden></section>
   <div id="list"></div>
 </main>
@@ -16,6 +17,7 @@
   <fieldset><legend>Controls the game supports</legend><label><input type="checkbox" name="c" value="keyboard"> Keyboard</label><label><input type="checkbox" name="c" value="mouse"> Mouse</label><label><input type="checkbox" name="c" value="touch"> Touch</label><label><input type="checkbox" name="c" value="gamepad"> Controller</label></fieldset>
   <fieldset id="keys"><legend>No controller support? Send these keys instead</legend><label>Stick <select name="move"><option value="arrows">Arrow keys</option><option value="wasd">WASD</option><option value="off">Nothing</option></select></label>
   <label>A <input name="ka"></label><label>B <input name="kb"></label><label>X <input name="kx"></label><label>Y <input name="ky"></label><label>Menu <input name="kstart"></label><p>Click a box and press the key you want. Backspace clears it.</p></fieldset>
+  <label class="tick"><input type="checkbox" name="adult"> Grown-ups only: needs the PIN to see or play</label>
   <label class="tick"><input type="checkbox" name="hidden"> Hide from the console</label>
   <p class="err" id="eerr" role="alert"></p><div class="acts"><button value="cancel" formnovalidate>Cancel</button><button class="main" id="save" value="save">Save</button></div></form></dialog>
 <dialog id="log"><h2 id="logt"></h2><pre id="logp"></pre><form method="dialog"><button class="main">Close</button></form></dialog>

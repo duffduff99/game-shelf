@@ -13,6 +13,8 @@ services:
     environment:
       ADMIN_ENABLED: ${ADMIN_ENABLED:-false}   # true while you add or change games, then false again
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      ADULT_PIN: ${ADULT_PIN:-}              # 4 to 12 digits, unlocks games marked for grown-ups
+      ADULT_MINUTES: ${ADULT_MINUTES:-30}    # locks again after this long without playing one
       PUBLIC_URL: ${PUBLIC_URL:-}      # e.g. https://games.example.lan, used for QR codes
       IDLE_MINUTES: ${IDLE_MINUTES:-5}   # stop an empty multiplayer game after this long
     volumes:

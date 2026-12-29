@@ -8,14 +8,15 @@ import { Store, oops } from './store.js';
 import { Runner } from './runner.js';
 import { readUpload } from './import.js';
 import { json, page, sendFile, proxy, proxySocket, body } from './http.js';
+import { Gate } from './gate.js';
 const HERE = path.dirname(fileURLToPath(import.meta.url)), WEB = path.join(HERE, '..', 'web'), QR = path.join(HERE, '..', 'node_modules', 'qrcode-generator');
 const SESSION = 7 * 86400e3;
 
 // Without a password there is no admin server at all, so nothing can be uploaded or changed.
-export async function createShelf({ dataDir, password, publicUrl = '', ...opts }) {
-  const store = new Store(dataDir); await store.load(); const runner = new Runner(store, opts), sessions = new Map();
+export async function createShelf({ dataDir, password, publicUrl = '', adultPin, adultMinutes, ...opts }) {
+  const store = new Store(dataDir); await store.load(); const runner = new Runner(store, opts), gate = new Gate(store, { pin: adultPin, minutes: adultMinutes }), sessions = new Map();
   const hash = password ? await secret(password) : null;
-  const listed = g => { const v = store.type(g.id); return { id: g.id, title: g.title, description: g.description, players: g.players, controls: g.controls, keys: g.keys, phones: g.phones, join: g.join, cover: g.cover?.v || null, type: v.type, last: g.last, ...runner.status(g.id) }; };
+  const listed = g => { const v = store.type(g.id); return { id: g.id, title: g.title, description: g.description, players: g.players, controls: g.controls, keys: g.keys, phones: g.phones, join: g.join, cover: g.cover?.v || null, adult: !!g.adult, type: v.type, last: g.last, ...runner.status(g.id) }; };
   const guard = fn => async (req, res) => { try { await fn(req, res); } catch (e) { if (!e.status) console.error(e); if (res.headersSent) return res.destroy(); json(res, e.status || 500, { error: e.status ? e.message : 'Something went wrong on the server.', log: e.log, code: e.code }); } };
   const target = url => { const m = /^\/play\/([a-z0-9-]+)(\/[^?]*)?(\?.*)?$/.exec(url); return m && store.games.has(m[1]) ? { id: m[1], rest: m[2], query: m[3] || '', prefix: `/play/${m[1]}` } : null; };
   const clean = p => { try { const s = decodeURIComponent(p); return s.includes('\0') ? null : s; } catch { return null; } };
@@ -25,6 +26,10 @@ export async function createShelf({ dataDir, password, publicUrl = '', ...opts }
     const url = req.url.split('?')[0];
     if (url.startsWith('/play/')) {
       const t = target(req.url); if (!t) return page(res, 404, 'No such game', 'It may have been removed.');
+      const q = new URLSearchParams(t.query), pass = q.get('pass');
+      if (pass && store.get(t.id).adult) { gate.redeem(req, res, t.id, pass); q.delete('pass'); res.writeHead(302, { location: `${t.prefix}${t.rest || '/'}${q.size ? '?' + q : ''}`, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' }); return res.end(); }
+      if (!gate.allows(req, t.id)) return page(res, 403, 'This game is locked', 'Scan the code on the TV again, or unlock the grown-ups\' games on the shelf.', true);
+      gate.touch(req, t.id);
       if (!t.rest) { res.writeHead(302, { location: `${t.prefix}/${t.query}` }); return res.end(); }
       if (t.rest === '/' && req.method === 'GET') store.played(t.id).catch(() => {});
       const v = store.type(t.id);
@@ -32,16 +37,24 @@ export async function createShelf({ dataDir, password, publicUrl = '', ...opts }
       let p; try { p = await runner.open(t.id); } catch (e) { if (!e.status) throw e; return page(res, 502, 'This game would not start', e.message + ' The admin page has its log.'); }
       return proxy(req, res, p, t.rest + t.query, t.prefix);
     }
-    if (url === '/api/games') return json(res, 200, { publicUrl, games: [...store.games.values()].filter(g => !g.hidden).map(listed).sort((a, b) => (b.last || '').localeCompare(a.last || '') || a.title.localeCompare(b.title)) });
+    if (url === '/api/games') return json(res, 200, { publicUrl, grownups: gate.state(req), games: [...store.games.values()].filter(g => !g.hidden && (!g.adult || gate.unlocked(req))).map(listed).sort((a, b) => (b.last || '').localeCompare(a.last || '') || a.title.localeCompare(b.title)) });
+    if (['/api/unlock', '/api/lock', '/api/pass'].includes(url)) {
+      if (req.method !== 'POST' || req.headers['x-shelf'] !== '1') throw oops(403, 'Blocked.');
+      if (url === '/api/lock') { gate.lock(req); return json(res, 200, { ok: true }); }
+      let b; try { b = JSON.parse(await body(req, 1024)); } catch (e) { throw e.status ? e : oops(400, 'Bad request.'); }
+      if (url === '/api/pass') { store.get(String(b?.id)); return json(res, 200, { pass: gate.link(req, String(b.id)) }); }
+      gate.unlock(req, res, b?.pin ?? ''); return json(res, 200, { ok: true });
+    }
     if (url === '/healthz') return json(res, 200, { ok: true });
-    const c = /^\/covers\/([a-z0-9-]+)$/.exec(url); if (c && store.games.get(c[1])?.cover) return sendFile(req, res, store.at(c[1]), 'cover', store.get(c[1]).cover.type);
+    const c = /^\/covers\/([a-z0-9-]+)$/.exec(url); if (c && store.games.get(c[1])?.cover && gate.allows(req, c[1])) return sendFile(req, res, store.at(c[1]), 'cover', store.get(c[1]).cover.type);
     if (url === '/qrcode.js') return sendFile(req, res, QR, 'qrcode.js');
     return sendFile(req, res, path.join(WEB, 'console'), clean(url) ?? '/nope');
   }));
   consoleServer.on('upgrade', async (req, sock, head) => {
     sock.on('error', () => {}); const t = target(req.url);
     if (!t || store.type(t.id).type !== 'server') return sock.end('HTTP/1.1 404 Not Found\r\n\r\n');
-    try { const p = await runner.open(t.id); if (sock.destroyed) return; proxySocket(req, sock, head, p, (t.rest || '/') + t.query, t.prefix); } catch { sock.end('HTTP/1.1 502 Bad Gateway\r\n\r\n'); }
+    if (!gate.allows(req, t.id)) return sock.end('HTTP/1.1 403 Forbidden\r\n\r\n');
+    try { const p = await runner.open(t.id); if (sock.destroyed) return; gate.hold(req, t.id, sock); proxySocket(req, sock, head, p, (t.rest || '/') + t.query, t.prefix); } catch { sock.end('HTTP/1.1 502 Bad Gateway\r\n\r\n'); }
   });
 
   // ---------- admin ----------
@@ -66,10 +79,10 @@ export async function createShelf({ dataDir, password, publicUrl = '', ...opts }
     }
     const me = session(req); if (!me) throw oops(401, 'Log in first.');
     if (url === '/api/logout' && M === 'POST') { sessions.delete(me); cookie('', 0); return json(res, 200, { ok: true }); }
-    if (url === '/api/games' && M === 'GET') return json(res, 200, { publicUrl, games: [...store.games.values()].map(full).sort((a, b) => a.title.localeCompare(b.title)) });
+    if (url === '/api/games' && M === 'GET') return json(res, 200, { publicUrl, pin: !!gate.pin, games: [...store.games.values()].map(full).sort((a, b) => a.title.localeCompare(b.title)) });
     if (url === '/api/prompt' && M === 'GET') { res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' }); return res.end(await fs.readFile(path.join(HERE, '..', 'PROMPT.md'), 'utf8')); }
     if (url === '/api/import' && M === 'POST') {
-      const up = readUpload(u.searchParams.get('name') || '', await body(req, 200 * 1048576)), into = u.searchParams.get('into'), id = into || up.id;
+      const up = readUpload(u.searchParams.get('name') || '', await body(req, 200 * 1048576)); if (u.searchParams.get('adult')) up.meta.adult = true; const into = u.searchParams.get('into'), id = into || up.id;
       if (into) store.get(into); else if (store.games.has(id)) throw oops(409, `"${store.get(id).title}" is already on the shelf.`, { code: 'EXISTS:' + id });
       return await locked(id, async () => {
         const s = await store.stage(id, up.files), tmp = store.files(id, `${s.n}-trial`);

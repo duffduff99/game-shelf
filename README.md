@@ -10,6 +10,8 @@ Everything is set with environment variables. The image is built from this repos
 |---|---|---|
 | `ADMIN_ENABLED` | `false` | Set to `true` to turn on the admin page |
 | `ADMIN_PASSWORD` | none | Password for the admin page, which stays off without one |
+| `ADULT_PIN` | none | 4 to 12 digits. Unlocks games marked for grown-ups. Mark it as a secret |
+| `ADULT_MINUTES` | `30` | Locks those games again after this long without playing one |
 | `PUBLIC_URL` | the address the TV has open | The console's HTTPS address, used for phone QR codes |
 | `CONSOLE_PORT` | `8080` | Port for the console. `192.168.1.5:8080` uses that address only |
 | `ADMIN_PORT` | `8081` | Port for the admin page, same format |
@@ -85,6 +87,18 @@ The console is a PWA. Installing needs the HTTPS address, with a certificate the
 - **Computer:** the install icon in the address bar of Chrome or Edge
 
 It opens full screen without browser bars. In a game, the tab on the left edge leads back to the shelf. The games run on your server, so the app needs the home network. Without it you get a page that keeps trying to reconnect. For the TV, kiosk mode is still the better choice because nobody can leave it by accident.
+
+## Games for grown-ups
+
+Tick **Grown-ups only** when you add a game, or later under Edit. Set `ADULT_PIN`, and then:
+
+- A locked TV, phone or computer does not show these games, and the server refuses their direct links.
+- **X** on a controller, **G** on a keyboard or the Grown-ups button on a phone asks for the PIN. It unlocks that one device only.
+- The device locks again after `ADULT_MINUTES` without playing one of these games, or straight away with the same button.
+- The QR code on an unlocked TV lets a phone into that one game for 12 hours, without the PIN. The code itself expires after 10 minutes. Anyone who can see the screen can scan it.
+- Without `ADULT_PIN`, nobody can open them. Five wrong PINs block new tries for 5 minutes.
+
+Restarting the container locks everything. This keeps children out on normal devices. It is not meant to stop someone with the PIN, the admin password or access to your Docker server.
 
 ## Phones
 
