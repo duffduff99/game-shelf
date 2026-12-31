@@ -1,4 +1,4 @@
-import { read, nearest, fakeKey, menuButtons } from './pad.js';
+import { read, nearest, step, fakeKey, menuButtons } from './pad.js';
 const $ = id => document.getElementById(id), el = (t, x, c) => { const e = document.createElement(t); if (x != null) e.textContent = x; if (c) e.className = c; return e; };
 const DIRS = ['up', 'down', 'left', 'right'], phone = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 820;
 // An installed app has no Back button, so there a phone keeps the shelf around the game to offer a way out.
@@ -14,18 +14,19 @@ async function refresh() {
   const s = JSON.stringify([games, grownups]); if (s !== sig) { sig = s; draw(); }
 }
 function draw() {
-  const had = document.activeElement?.classList.contains('box');
+  const had = document.activeElement?.classList.contains('box'), inBar = [...$('hints').children].indexOf(document.activeElement);
   const slotFor = g => {
     const slot = el('div', null, 'slot'), b = el('button', null, 'box'); slot.setAttribute('role', 'listitem'); b.dataset.id = g.id; b.style.setProperty('--h', hue(g.id)); b.setAttribute('aria-label', g.title);
     if (g.cover) { const i = el('img'); i.src = `covers/${g.id}?${g.cover}`; i.alt = ''; b.append(i); } else b.append(el('i'), el('b', g.title));
     if (g.online) b.append(el('em', `${g.online} playing`));
-    b.onfocus = () => show(g); b.onmouseenter = () => { if (!phone) b.focus({ preventScroll: true }); }; b.onclick = () => launch(g); slot.append(b); return slot;
+    b.onfocus = () => show(g); b.onmousemove = e => { if (!phone && (e.movementX || e.movementY) && document.activeElement !== b) b.focus({ preventScroll: true }); }; // only a mouse that really moves, not boxes scrolling under it
+    b.onclick = () => launch(g); slot.append(b); return slot;
   }, kids = games.filter(g => !g.adult), adult = games.filter(g => g.adult);
   $('shelf').replaceChildren(...(adult.length && kids.length ? [el('h2', 'Everyone')] : []), ...kids.map(slotFor), ...(adult.length ? [el('h2', 'Grown-ups')] : []), ...adult.map(slotFor));
   $('lock').hidden = grownups === 'none'; $('lock').textContent = grownups === 'open' ? 'Lock' : 'Grown-ups';
   settle(); $('empty').hidden = games.length > 0; $('empty').textContent = grownups === 'locked' ? 'Everything on this shelf is for grown-ups.' : 'The shelf is empty. Turn on the admin page (ADMIN_ENABLED) and add your first game from a computer.';
   const cur = games.find(g => g.id === focusId) || kids[0] || games[0]; if (!cur) { focusId = null; for (const k of ['title', 'desc', 'facts']) $(k).replaceChildren(); hints(null); }
-  if (cur) { show(cur); if (had || !document.activeElement || document.activeElement === document.body) box(cur.id)?.focus({ preventScroll: true }); }
+  if (cur) { show(cur); if (inBar >= 0 && $('hints').children[inBar]) $('hints').children[inBar].focus(); else if (had || !document.activeElement || document.activeElement === document.body) box(cur.id)?.focus({ preventScroll: true }); }
 }
 const box = id => $('shelf').querySelector(`[data-id="${id}"]`), current = () => games.find(g => g.id === focusId);
 const NAMES = { keyboard: 'Keyboard', mouse: 'Mouse', touch: 'Touch', gamepad: 'Controller' };
@@ -48,10 +49,13 @@ function launch(g) {
   if (!g) return; if (direct) { location.href = `play/${g.id}/`; return; } // phones get the game itself, not a frame
   history.pushState({ game: g.id }, '', '#' + g.id); open(g);
 }
+let depth = 0;
 function open(g) {
-  playing = g; armed = false; $('home').inert = true; $('stage').hidden = false; $('loading').hidden = false; const f = $('game');
-  f.onload = () => { if (!playing || f.src === 'about:blank') return; $('loading').hidden = true; shield(f.contentWindow); f.contentWindow.focus(); toast(plugged ? 'Hold View + Menu for the shelf menu' : 'Use the tab on the left edge for the shelf menu'); };
-  f.src = `play/${g.id}/`;
+  playing = g; armed = false; $('home').inert = true; $('stage').hidden = false; $('loading').hidden = false;
+  // A new frame every time. Reusing one adds a step to the browser's history, and leaving would then only undo that step.
+  const old = $('game'), f = old.cloneNode(); f.removeAttribute('src'); depth = history.length;
+  f.onload = () => { if (!playing || f !== $('game')) return; $('loading').hidden = true; shield(f.contentWindow); f.contentWindow.focus(); toast(plugged ? 'Hold View + Menu for the shelf menu' : 'Use the tab on the left edge for the shelf menu'); };
+  f.src = `play/${g.id}/`; old.replaceWith(f);
 }
 // While a shelf menu is open, the game underneath sees controllers with nothing pressed.
 function shield(win) {
@@ -60,7 +64,7 @@ function shield(win) {
     Object.defineProperty(win.navigator, 'getGamepads', { configurable: true, value: () => armed && !document.querySelector('dialog[open]') ? real() : [...real()].map(p => p && { id: p.id, index: p.index, connected: p.connected, mapping: p.mapping, timestamp: p.timestamp, axes: p.axes.map(() => 0), buttons: p.buttons.map(() => ({ pressed: false, touched: false, value: 0 })) }) });
   } catch {}
 }
-function quit() { if (!playing) return; for (const d of document.querySelectorAll('dialog[open]')) d.close(); release(); playing = null; $('game').src = 'about:blank'; $('stage').hidden = true; $('home').inert = false; box(focusId)?.focus(); sig = ''; refresh(); }
+function quit() { if (!playing) return; for (const d of document.querySelectorAll('dialog[open]')) d.close(); release(); playing = null; const f = $('game'), blank = f.cloneNode(); blank.removeAttribute('src'); f.replaceWith(blank); $('stage').hidden = true; $('home').inert = false; box(focusId)?.focus(); sig = ''; refresh(); }
 addEventListener('popstate', () => { const g = games.find(g => '#' + g.id === location.hash); if (g && !playing) open(g); else if (!g) quit(); });
 let toastT; function toast(t) { $('toast').textContent = t; $('toast').classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => $('toast').classList.remove('on'), 4000); }
 function menu() { if (!playing || $('pause').open || $('join').open) return; release(); $('ptitle').textContent = playing.title; $('pjoin').hidden = playing.phones === 'no'; $('pause').showModal(); }
@@ -87,15 +91,21 @@ for (const [k, t] of [...'123456789'].map(n => [n, n]).concat([['del', '⌫'], [
 async function toggleLock() { if (grownups === 'locked') askPin(); else if (grownups === 'open') { await ask('lock'); await refresh(); } }
 $('lock').onclick = toggleLock;
 
-const acts = { resume: () => $('pause').close(), join: () => { $('pause').close(); join(playing); }, restart: () => { $('pause').close(); $('loading').hidden = false; $('game').contentWindow.location.reload(); }, quit: () => history.state?.game ? history.back() : (history.replaceState(null, '', location.pathname), quit()), close: () => $('join').close() };
+const acts = { resume: () => $('pause').close(), join: () => { $('pause').close(); join(playing); }, restart: () => { $('pause').close(); $('loading').hidden = false; $('game').contentWindow.location.reload(); }, quit: () => { // leave at once, then tidy the address, whatever the game did to the browser's history
+    const tidy = history.state?.game && history.length === depth; quit(); if (tidy) history.back(); else history.replaceState(null, '', location.pathname);
+  }, close: () => $('join').close() };
 for (const b of document.querySelectorAll('[data-do]')) b.onclick = () => acts[b.dataset.do]();
 for (const d of document.querySelectorAll('dialog')) d.onclose = () => { if (playing) $('game').contentWindow.focus(); else box(focusId)?.focus(); };
 $('tab').onclick = menu;
 
 // ---------- input ----------
 function move(dir) {
-  const d = document.querySelector('dialog[open]'), list = [...(d ? d.querySelectorAll('button:not([hidden])') : $('shelf').querySelectorAll('.box'))]; if (!list.length) return;
-  const cur = list.includes(document.activeElement) ? document.activeElement : null; (cur ? nearest(cur, list, dir) : list[0])?.focus({ preventScroll: true });
+  const d = document.querySelector('dialog[open]'), at = document.activeElement;
+  if (d) { const list = [...d.querySelectorAll('button:not([hidden])')], cur = list.includes(at) ? at : null; (cur ? nearest(cur, list, dir) : list[0])?.focus({ preventScroll: true }); return; }
+  const list = [...$('shelf').querySelectorAll('.box')], bar = [...$('hints').querySelectorAll('button')], b = bar.indexOf(at), cur = list.includes(at) ? at : box(focusId);
+  if (b >= 0) { if (dir === 'up' && cur) cur.focus({ preventScroll: true }); else if (dir === 'left' || dir === 'right') bar[b + (dir === 'left' ? -1 : 1)]?.focus(); return; }
+  const to = cur ? step(cur, list, dir) : list[0]; if (to) to.focus({ preventScroll: true });
+  else if (dir === 'down' && $('hints').offsetParent) bar[0]?.focus(); // below the last row: the action bar
 }
 addEventListener('keydown', e => {
   if (playing && !document.querySelector('dialog[open]')) return;
@@ -120,7 +130,7 @@ function tick(now) {
   if (!document.hasFocus() && !playing) window.focus();
   for (const d of DIRS) if (hit.has(d)) move(d);
   if (!armed) return;
-  if (hit.has('a')) (dialog ? dialog.contains(document.activeElement) && document.activeElement : current() && box(focusId))?.click();
+  const act = document.activeElement; if (hit.has('a')) (dialog ? act && dialog.contains(act) && act : $('hints').contains(act) ? act : current() && box(focusId))?.click();
   if (hit.has('b') && dialog) dialog.close(); if (hit.has('y') && !dialog) join(current());
   if (hit.has('x')) { if (dialog === $('pin')) pinKey('del'); else if (!dialog) toggleLock(); }
 }

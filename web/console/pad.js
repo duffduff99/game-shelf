@@ -15,9 +15,21 @@ export function nearest(from, list, dir) {
   for (const el of list) {
     if (el === from) continue; const r = el.getBoundingClientRect(), dx = r.left + r.width / 2 - ax, dy = r.top + r.height / 2 - ay;
     const along = { left: -dx, right: dx, up: -dy, down: dy }[dir], across = Math.abs(dir === 'left' || dir === 'right' ? dy : dx);
-    if (along < 4) continue; const s = along + across * 2.5; if (s < score) { score = s; best = el; }
+    if (along < 4 || ((dir === 'up' || dir === 'down') && Math.abs(dy) < Math.min(a.height, r.height) / 2)) continue; // something beside it is not above or below it
+    const s = along + across * 2.5; if (s < score) { score = s; best = el; }
   }
   return best;
+}
+// Move around rows of boxes: up and down go one row at a time and remember the column, left and right carry on into the next row.
+// Measures the slots, because the highlighted box itself is drawn bigger and higher.
+let column = null;
+export function step(from, list, dir) {
+  const at = b => { const s = b.parentElement; return { x: s.offsetLeft + s.offsetWidth / 2, y: s.offsetTop }; }, me = at(from), i = list.indexOf(from);
+  if (dir === 'left' || dir === 'right') { column = null; return list[i + (dir === 'left' ? -1 : 1)] || null; }
+  if (column?.b !== from) column = { x: me.x };
+  const ys = list.map(b => at(b).y).filter(y => dir === 'down' ? y > me.y + 4 : y < me.y - 4); if (!ys.length) return null;
+  const y = dir === 'down' ? Math.min(...ys) : Math.max(...ys), row = list.filter(b => Math.abs(at(b).y - y) <= 4);
+  const to = row.reduce((m, b) => Math.abs(at(b).x - column.x) < Math.abs(at(m).x - column.x) - 1 ? b : m); column.b = to; return to;
 }
 const KEYNAME = { Space: ' ', Digit0: '0' }, CODES = { Space: 32, Enter: 13, Escape: 27, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, Tab: 9, ShiftLeft: 16, Backspace: 8 };
 export function fakeKey(win, type, code) {
